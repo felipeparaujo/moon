@@ -1294,7 +1294,10 @@ impl<'query> ActionGraphBuilder<'query> {
             if had_ignored_dependents {
                 child_reqs.skip_affected = false;
 
-                Box::pin(self.run_task_dependents(task, &child_reqs, state)).await?;
+                let dependents =
+                    Box::pin(self.run_task_dependents(task, &child_reqs, state)).await?;
+
+                self.link_dependent_requirements(index, task, dependents)?;
             }
 
             return Ok(Some(index));
@@ -1358,7 +1361,9 @@ impl<'query> ActionGraphBuilder<'query> {
         if should_run_dependents {
             child_reqs.skip_affected = false;
 
-            Box::pin(self.run_task_dependents(task, &child_reqs, state)).await?;
+            let dependents = Box::pin(self.run_task_dependents(task, &child_reqs, state)).await?;
+
+            self.link_dependent_requirements(index, task, dependents)?;
         } else {
             self.ignored_dependents.insert(task.target.clone());
         }
@@ -1695,6 +1700,68 @@ impl<'query> ActionGraphBuilder<'query> {
         edges: Vec<Option<NodeIndex>>,
     ) -> miette::Result<()> {
         self.link_required_edges(index, edges.into_iter().flatten().collect())
+    }
+
+    fn link_dependent_requirements(
+        &mut self,
+        index: NodeIndex,
+        task: &Task,
+        dependents: Vec<Option<NodeIndex>>,
+    ) -> miette::Result<()> {
+        // Dependency traversal normally creates these edges. However, when the
+        // upstream scope excludes a dependency, a downstream traversal may
+        // still select both tasks. Preserve their ordering without pulling any
+        // excluded upstream tasks into the graph.
+        let task_node_index = self
+            .workspace_graph
+            .tasks
+            .nodes
+            .get(&task.target)
+            .map(|node| node.index);
+
+        for dependent in dependents.into_iter().flatten() {
+            let mut edge_types = vec![];
+
+            if let Some(task_node_index) = task_node_index
+                && let Some(ActionNode::RunTask(inner)) = self.graph.node_weight(dependent)
+                && let Some(dep_node) = self.workspace_graph.tasks.nodes.get(&inner.target)
+            {
+                for edge in self
+                    .workspace_graph
+                    .tasks
+                    .graph
+                    .graph()
+                    .edges_connecting(dep_node.index, task_node_index)
+                {
+                    let edge_type = *edge.weight();
+
+                    if matches!(edge_type, TaskDependencyType::Cleanup) {
+                        continue;
+                    }
+
+                    if matches!(edge_type, TaskDependencyType::Wait) {
+                        self.wait_targets.insert(task.target.clone());
+                        edge_types.push(TaskDependencyType::Wait);
+                    } else {
+                        edge_types.push(TaskDependencyType::Required);
+                    }
+                }
+            }
+
+            if edge_types.is_empty() {
+                edge_types.push(TaskDependencyType::Required);
+            }
+
+            self.link_edges(
+                dependent,
+                edge_types
+                    .into_iter()
+                    .map(|edge_type| (index, edge_type))
+                    .collect(),
+            )?;
+        }
+
+        Ok(())
     }
 
     fn link_required_edges(
