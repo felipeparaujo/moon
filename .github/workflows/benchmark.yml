@@ -1,15 +1,9 @@
 name: Benchmark
 
+# Fork: manual only. CodSpeedHQ/action uploads to CodSpeed, which this fork
+# isn't registered with, so an automatic run would always fail at that step.
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - master
-      - develop-*
-  pull_request:
-    # Not supported by CodSpeed!
-    # issue_comment:
-    #   types: [created]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -35,19 +29,19 @@ jobs:
       matrix:
         include:
           - package: moon_affected
-            runner: depot-ubuntu-24.04-16 # 64GB mem
+            runner: ubuntu-latest
             mode: walltime
 
           - package: moon_cache
-            runner: depot-ubuntu-24.04-4 # 16GB mem
+            runner: ubuntu-latest
             mode: walltime
 
           - package: moon_toolchain_plugin
-            runner: depot-ubuntu-24.04-8 # 32GB mem
+            runner: ubuntu-latest
             mode: walltime
 
           - package: moon_workspace
-            runner: depot-ubuntu-24.04-8 # 32GB mem
+            runner: ubuntu-latest
             mode: walltime
     runs-on: ${{ matrix.runner }}
     steps:

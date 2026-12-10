@@ -5,9 +5,9 @@ coverage="$COVERAGE"
 echo "coverage=$coverage"
 echo "coverage=$coverage" >> "$GITHUB_OUTPUT"
 
-# GH Windows is twice as slow as Linux/macOS
-osCoverage='["depot-ubuntu-24.04-8","depot-macos-15","depot-windows-2025-16"]'
-os='["depot-ubuntu-24.04-4","depot-macos-15","depot-windows-2025-8"]'
+# Fork: Depot runners are upstream-only, so use GitHub-hosted runners.
+osCoverage='["ubuntu-latest","macos-latest","windows-latest"]'
+os='["ubuntu-latest","macos-latest","windows-latest"]'
 
 if [[ "$coverage" == "true" ]]; then
 	echo "os=${osCoverage}"
